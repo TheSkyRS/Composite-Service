@@ -22,7 +22,6 @@ async def snapshot_inventory():
 
     organs_resp, needs_resp = await asyncio.gather(organs_task, needs_task)
 
-    # 简单错误处理：如果有一个不是 200，就直接透传状态
     if organs_resp.status_code != 200 or needs_resp.status_code != 200:
         return {
             "organs_status": organs_resp.status_code,

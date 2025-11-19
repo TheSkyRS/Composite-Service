@@ -19,8 +19,5 @@ COPY . .
 
 EXPOSE 8080
 
-# Cloud SQL (YHL for test)
-# ENV DATABASE_URL=mysql+pymysql://root:yl5763@35.188.28.63:3306/donor_registry
-
 # Run the app.
 CMD ["python", "main.py"]

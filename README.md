@@ -6,18 +6,18 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 python main.py
-open http://localhost:8000/docs
+open http://localhost:8080/docs
 
 # docker related
-docker build --platform linux/amd64 -t yonghaolin/donor-registry-service:latest .
-docker push yonghaolin/donor-registry-service:latest
+docker build --platform linux/amd64 -t yonghaolin/composite-service:latest .
+docker push yonghaolin/composite-service:latest
 
 # cloud run
-gcloud run deploy donor-registry-service \
-  --image docker.io/yonghaolin/donor-registry-service:latest \
+gcloud run deploy composite-service \
+  --image docker.io/yonghaolin/composite-service:latest \
   --platform managed \
   --region us-central1 \
   --allow-unauthenticated \
-  --add-cloudsql-instances cloud-computing-478420:us-central1:donor-db \
-  --set-env-vars DATABASE_URL="mysql+pymysql://root:yl5763@/donor_registry?unix_socket=/cloudsql/cloud-computing-478420:us-central1:donor-db"
+  --set-env-vars MS1_BASE_URL="https://donor-registry-service-730071231868.us-central1.run.app" \
+  --set-env-vars MS2_BASE_URL="https://recipient-waitlist-service-695815011556.us-east1.run.app"
 ```
