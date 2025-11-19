@@ -1,36 +1,70 @@
+# resources/aggregate.py
 from __future__ import annotations
 
-from fastapi import APIRouter
-from utils.http_client import forward_to_ms1, forward_to_ms2
-import asyncio
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Dict, Tuple
+
+import httpx
+from fastapi import APIRouter, Query
+from utils.http_client import MS1_BASE_URL, MS2_BASE_URL
 
 router = APIRouter(tags=["aggregate"])
 
+logger = logging.getLogger(__name__)
+
+executor = ThreadPoolExecutor(max_workers=4)
+
+
+def _fetch_organs(limit: int) -> Tuple[int, Any]:
+    url = f"{MS1_BASE_URL}/organs"
+    params: Dict[str, Any] = {"limit": limit, "offset": 0}
+
+    with httpx.Client() as client:
+        resp = client.get(url, params=params)
+        status = resp.status_code
+        try:
+            data = resp.json()
+        except Exception:
+            data = resp.text
+    return status, data
+
+
+def _fetch_needs(limit: int) -> Tuple[int, Any]:
+    url = f"{MS2_BASE_URL}/needs"
+    params: Dict[str, Any] = {"limit": limit}
+
+    with httpx.Client() as client:
+        resp = client.get(url, params=params)
+        status = resp.status_code
+        try:
+            data = resp.json()
+        except Exception:
+            data = resp.text
+    return status, data
+
 
 @router.get("/snapshot/inventory")
-async def snapshot_inventory():
+def snapshot_inventory(
+    limit: int = Query(default=50, ge=1, le=200, description="Max organs/needs to fetch from each service"),
+):
     """
-    Fetch a snapshot of current organs (from MS1) and needs (from MS2) in parallel.
+    Get a snapshot of current organs (from MS1) and needs (from MS2), in parallel.
 
     This endpoint demonstrates:
-    - Composite microservice calling multiple atomic services
-    - Parallel execution using asyncio.gather
+    - Composite microservice calling two atomic microservices (MS1 + MS2)
+    - Parallel execution using a ThreadPoolExecutor (threads), as required by the spec
     """
 
-    organs_task = forward_to_ms1("GET", "/organs", params={"limit": 100, "offset": 0})
-    needs_task = forward_to_ms2("GET", "/needs", params={"limit": 100, "offset": 0})
+    organs_future = executor.submit(_fetch_organs, limit)
+    needs_future = executor.submit(_fetch_needs, limit)
 
-    organs_resp, needs_resp = await asyncio.gather(organs_task, needs_task)
-
-    if organs_resp.status_code != 200 or needs_resp.status_code != 200:
-        return {
-            "organs_status": organs_resp.status_code,
-            "needs_status": needs_resp.status_code,
-            "organs": organs_resp.text,
-            "needs": needs_resp.text,
-        }
+    organs_status, organs_data = organs_future.result()
+    needs_status, needs_data = needs_future.result()
 
     return {
-        "organs": organs_resp.json(),
-        "needs": needs_resp.json(),
+        "organs_status": organs_status,
+        "needs_status": needs_status,
+        "organs": organs_data,
+        "needs": needs_data,
     }
